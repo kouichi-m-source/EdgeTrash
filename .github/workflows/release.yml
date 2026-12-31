@@ -50,4 +50,11 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$env:GITHUB_REF_NAME" release/EdgeTrash-setup.exe --title "EdgeTrash $env:GITHUB_REF_NAME" --generate-notes
+        shell: pwsh
+        run: |
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:GITHUB_REF_NAME --title "EdgeTrash $env:GITHUB_REF_NAME" --generate-notes
+          }
+          gh release upload $env:GITHUB_REF_NAME release/EdgeTrash-setup.exe --clobber
+          exit $LASTEXITCODE
