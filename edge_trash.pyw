@@ -30,7 +30,9 @@ class Band:
         self.rect = g.rect_on_edge(m, self.edge, lo, hi, cfg["width"])
         self.length = hi - lo
         self.vrect = g.rect_on_edge(m, self.edge, lo, hi, render.DEPTH)
-        self.renderer = render.Renderer(self.edge, hi - lo, cfg["styles"], cfg["color"], cfg["text"])
+        self.renderer = render.Renderer(
+            self.edge, hi - lo, cfg["styles"], cfg["color"], cfg["text"], cfg["strength"],
+            cfg["hole_size"], cfg["hole_follow"], cfg["font"], cfg["font_size"])
         self.background = None
         self.hit = self.layer = None
         self.hit_shown = self.visual_shown = False
@@ -60,7 +62,7 @@ class Band:
             else:
                 self.hit.withdraw()
 
-    def show_visual(self, progress):
+    def show_visual(self, progress, cursor=(0, 0)):
         if progress is None:
             if self.visual_shown:
                 self.visual_shown = False
@@ -70,9 +72,11 @@ class Band:
         if not self.visual_shown and "hole" in self.app.cfg["styles"]:
             self.background = self.app.api.capture(self.vrect)
         step = int(progress * STEPS)
-        if step != self.drawn:
-            self.drawn = step
-            image = self.renderer.frame(step / STEPS, self.background)
+        axis = 1 if self.edge in ("left", "right") else 0
+        pos = max(0, min(self.length, cursor[axis] - self.vrect[axis])) // 4 * 4
+        if (step, pos) != self.drawn:
+            self.drawn = (step, pos)
+            image = self.renderer.frame(step / STEPS, self.background, pos)
             self.app.api.update_layer(self.layer, image, self.vrect[0], self.vrect[1])
         self.visual_shown = True
 
@@ -240,7 +244,7 @@ class App:
 
         for i, band in enumerate(self.bands):
             band.show_hit(catching)
-            band.show_visual(progress.get(i))
+            band.show_visual(progress.get(i), (x, y))
 
         if now - self.last_raise > 0.2:
             self.last_raise = now
@@ -377,9 +381,51 @@ def start_tray(app):
     return icon
 
 
+def selftest():
+    """自動ビルドの確認用。設定画面と描画を一通り動かして終了する(何も保存・削除しない)。"""
+    import fonts
+    import winapi
+    from tkinterdnd2 import TkinterDnD
+    from settings_window import SettingsWindow
+
+    winapi.set_dpi_aware()
+    root = TkinterDnD.Tk()
+    root.withdraw()
+    errors = []
+    root.report_callback_exception = lambda *e: errors.append("".join(traceback.format_exception(*e)))
+    try:
+        monitors = winapi.monitors()
+        window = SettingsWindow(root, monitors, g.default_config(monitors), lambda c: None, lambda: None)
+        limit = time.monotonic() + 120
+        while window.faces is None and not errors and time.monotonic() < limit:
+            root.update()
+            time.sleep(0.05)
+        japanese = [k for k, f in (window.faces or {}).items() if f.japanese]
+        if not japanese:
+            raise RuntimeError("日本語フォントが見つからない")
+        window.font_key = japanese[0]
+        window.fill_fonts()
+        window.show_preview()
+        root.update()
+        shot = winapi.capture((0, 0, render.DEPTH, 400))
+        for edge in g.EDGES:
+            for size in g.HOLE_SIZES:
+                r = render.Renderer(edge, 400, g.STYLES, "#ff3b30", "ごみ箱", "strong",
+                                    size, True, japanese[0], 30)
+                r.frame(1.0, shot if edge in ("left", "right") else None, 10)
+        print(f"fonts={len(window.faces)} japanese={len(japanese)}")
+    except Exception:
+        errors.append(traceback.format_exc())
+    for text in errors:
+        App.log(text)
+    return 1 if errors else 0
+
+
 def main():
     if sys.platform != "win32":
         raise SystemExit("Windows専用です。")
+    if "--selftest" in sys.argv:
+        raise SystemExit(selftest())
     import winapi
     winapi.set_dpi_aware()
     if winapi.already_running():

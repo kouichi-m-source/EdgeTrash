@@ -1,12 +1,41 @@
 """設定画面:画面の並びを表示して、帯の位置と長さを決める。"""
 import copy
+import threading
 import tkinter as tk
-from tkinter import colorchooser
+from tkinter import colorchooser, ttk
 
+from PIL import Image, ImageDraw, ImageTk
+
+import fonts
 import geometry as g
+import render
 
 CW, CH, PAD = 660, 380, 36
 FONT = ("Yu Gothic UI", 10)
+HEAD = ("Yu Gothic UI", 10, "bold")
+STANDARD = "標準(游ゴシック)"
+USAGE = """■ 捨て方
+ファイルを帯へドラッグし、光りきってから放すと、ごみ箱へ移ります。
+光りきる前に放すと、何も起きません。
+
+■ メニューの出し方
+・何も持たずに帯で右クリック
+・ドラッグ中に光った帯で右クリック(ファイルは元の場所に残ります)
+設定画面を開いている間と一時停止中は、帯は反応しません。
+
+■ 閉じ方
+帯の右クリックメニュー、またはタスクトレイのアイコンの右クリックから「終了」を選びます。
+「メニューを閉じる」は、メニューが消えるだけです。
+
+■ 捨てないもの
+USBメモリやネットワーク上のファイルは、完全に消えるおそれがあるので捨てません。
+
+■ デスクトップのごみ箱アイコンを隠す
+デスクトップを右クリック → 個人用設定 → テーマ → デスクトップ アイコンの設定で、
+「ごみ箱」のチェックを外します。EdgeTrashはそのまま使えます。
+
+■ うまく動かないとき
+%APPDATA%\\EdgeTrash\\error.log に記録が残ります。"""
 
 
 class SettingsWindow:
@@ -28,60 +57,188 @@ class SettingsWindow:
         win.title("EdgeTrash 設定")
         win.resizable(False, False)
         win.protocol("WM_DELETE_WINDOW", self.close)
-        tk.Label(win, font=FONT, justify="left", text=(
+
+        buttons = tk.Frame(win)
+        buttons.pack(side="bottom", fill="x", padx=10, pady=8)
+        tk.Button(buttons, text="保存", width=10, font=FONT, command=self.save).pack(side="right")
+        tk.Button(buttons, text="キャンセル", width=10, font=FONT,
+                  command=self.close).pack(side="right", padx=6)
+
+        tabs = self.tabs = ttk.Notebook(win)
+        tabs.pack(padx=10, pady=(10, 0), fill="both", expand=True)
+        pages = [tk.Frame(tabs, padx=10, pady=8) for _ in range(3)]
+        for page, title in zip(pages, ("帯と動き", "見た目", "使用方法")):
+            tabs.add(page, text=f"  {title}  ")
+        self.build_band_page(pages[0])
+        self.build_look_page(pages[1])
+        tk.Label(pages[2], text=USAGE, font=FONT, justify="left", anchor="nw").pack(anchor="nw")
+
+        self.draw()
+        win.lift()
+        win.focus_force()
+
+    def build_band_page(self, page):
+        tk.Label(page, font=FONT, justify="left", text=(
             "緑の辺をクリックすると帯を追加。帯はドラッグで移動、両端の□で長さを変更。\n"
             "帯を右クリック、またはDeleteキーで削除。灰色の点線は画面がつながる部分で置けません。")
-        ).pack(padx=10, pady=(8, 0), anchor="w")
-        cv = self.cv = tk.Canvas(win, width=CW, height=CH, bg="#f6f6f6", highlightthickness=0)
-        cv.pack(padx=10, pady=8)
+        ).pack(anchor="w")
+        cv = self.cv = tk.Canvas(page, width=CW, height=CH, bg="#f6f6f6", highlightthickness=0)
+        cv.pack(pady=8)
         cv.bind("<ButtonPress-1>", self.press)
         cv.bind("<B1-Motion>", self.move)
         cv.bind("<ButtonRelease-1>", lambda e: setattr(self, "drag", None))
         cv.bind("<ButtonPress-3>", self.delete_at)
-        win.bind("<Delete>", lambda e: self.delete_selected())
+        cv.bind("<Delete>", lambda e: self.delete_selected())
+        line = tk.Frame(page)
+        line.pack(fill="x")
+        tk.Button(line, text="選んだ帯を削除", font=FONT,
+                  command=self.delete_selected).pack(side="left")
+        self.note = tk.Label(line, font=FONT, fg="#666666")
+        self.note.pack(side="left", padx=10)
 
-        self.note = tk.Label(win, font=FONT, fg="#666666")
-        self.note.pack(anchor="w", padx=10)
-        form = tk.Frame(win)
-        form.pack(anchor="w", padx=10, pady=4)
-
-        def row(r, text):
-            tk.Label(form, text=text, font=FONT).grid(row=r, column=0, sticky="w", padx=(0, 12))
-            f = tk.Frame(form)
-            f.grid(row=r, column=1, sticky="w")
-            return f
-
-        self.dwell = tk.DoubleVar(win, self.cfg["dwell"])
-        f = row(0, "ため")
+        form = tk.Frame(page)
+        form.pack(anchor="w", pady=(8, 0))
+        self.dwell = tk.DoubleVar(self.win, self.cfg["dwell"])
+        f = self.row(form, 0, "ため")
         for v in g.DWELLS:
             tk.Radiobutton(f, text=f"{v:g}秒", value=v, variable=self.dwell, font=FONT).pack(side="left")
-        names = {"glow": "発光", "hole": "穴", "text": "文字"}
-        self.styles = {s: tk.BooleanVar(win, s in self.cfg["styles"]) for s in g.STYLES}
-        f = row(1, "見た目(重ねて選べる)")
-        for s in g.STYLES:
-            tk.Checkbutton(f, text=names[s], variable=self.styles[s], font=FONT).pack(side="left")
-        self.width = tk.StringVar(win, str(self.cfg["width"]))
-        f = row(2, "反応する幅(px)")
+        self.width = tk.StringVar(self.win, str(self.cfg["width"]))
+        f = self.row(form, 1, "反応する幅(px)")
         tk.Spinbox(f, from_=1, to=20, textvariable=self.width, width=4, font=FONT).pack(side="left")
 
+    def row(self, form, r, text):
+        tk.Label(form, text=text, font=FONT, width=14, anchor="w").grid(
+            row=r, column=0, sticky="w", pady=2)
+        f = tk.Frame(form)
+        f.grid(row=r, column=1, sticky="w", pady=2)
+        return f
+
+    def group(self, page, title):
+        box = tk.LabelFrame(page, text=title, font=HEAD, padx=10, pady=4)
+        box.pack(fill="x", pady=(0, 8))
+        return box
+
+    def radios(self, parent, var, choices):
+        made = []
+        for value, label in choices:
+            b = tk.Radiobutton(parent, text=label, value=value, variable=var, font=FONT)
+            b.pack(side="left")
+            made.append(b)
+        return made
+
+    def build_look_page(self, page):
+        win = self.win
+        box = self.group(page, "表示(重ねて選べる)")
+        names = {"glow": "発光", "hole": "穴", "text": "文字"}
+        self.styles = {s: tk.BooleanVar(win, s in self.cfg["styles"]) for s in g.STYLES}
+        for s in g.STYLES:
+            tk.Checkbutton(box, text=names[s], variable=self.styles[s], font=FONT).pack(side="left")
+
+        box = self.group(page, "発光")
         self.color = self.cfg["color"]
-        f = row(3, "発光の色")
+        f = self.row(box, 0, "色")
         self.swatch = tk.Button(f, width=6, bg=self.color, activebackground=self.color,
                                 command=self.pick_color)
         self.swatch.pack(side="left")
-        self.text = tk.StringVar(win, self.cfg["text"])
-        f = row(4, "文字")
-        tk.Entry(f, textvariable=self.text, width=28, font=FONT).pack(side="left")
-        tk.Label(f, text=f"{g.MAX_TEXT}文字まで", font=FONT, fg="#666666").pack(side="left", padx=8)
+        self.strength = tk.StringVar(win, self.cfg["strength"])
+        self.radios(self.row(box, 1, "強さ"), self.strength,
+                    zip(g.STRENGTHS, ("弱", "中", "強")))
 
-        buttons = tk.Frame(win)
-        buttons.pack(fill="x", padx=10, pady=8)
-        tk.Button(buttons, text="保存", width=10, font=FONT, command=self.save).pack(side="right")
-        tk.Button(buttons, text="キャンセル", width=10, font=FONT, command=self.close).pack(side="right", padx=6)
-        tk.Button(buttons, text="選んだ帯を削除", font=FONT, command=self.delete_selected).pack(side="left")
-        self.draw()
-        win.lift()
-        win.focus_force()
+        box = self.group(page, "穴")
+        self.hole_size = tk.StringVar(win, self.cfg["hole_size"])
+        for b in self.radios(self.row(box, 0, "大きさ"), self.hole_size,
+                             zip(g.HOLE_SIZES, ("小(半円)", "中", "大(帯の全長)"))):
+            b.configure(command=self.update_follow)
+        self.follow = tk.BooleanVar(win, self.cfg["hole_follow"])
+        self.follow_buttons = self.radios(self.row(box, 1, "位置"), self.follow,
+                                          ((False, "中央に固定"), (True, "マウスに追従")))
+        self.update_follow()
+
+        box = self.group(page, "文字")
+        self.text = tk.StringVar(win, self.cfg["text"])
+        f = self.row(box, 0, "内容")
+        tk.Entry(f, textvariable=self.text, width=34, font=FONT).pack(side="left")
+        tk.Label(f, text=f"{g.MAX_TEXT}文字まで", font=FONT, fg="#666666").pack(side="left", padx=8)
+        f = self.row(box, 1, "フォント")
+        self.font_box = ttk.Combobox(f, width=40, state="disabled", font=FONT, height=15)
+        self.font_box.set("読み込み中…")
+        self.font_box.pack(side="left")
+        self.japanese = tk.BooleanVar(win, True)
+        tk.Checkbutton(f, text="日本語が使えるものだけ", variable=self.japanese, font=FONT,
+                       command=self.fill_fonts).pack(side="left", padx=6)
+        f = self.row(box, 2, "サイズ")
+        self.font_size = tk.StringVar(win, str(self.cfg["font_size"]))
+        tk.Spinbox(f, from_=g.FONT_SIZES[0], to=g.FONT_SIZES[1], textvariable=self.font_size,
+                   width=4, font=FONT).pack(side="left")
+        tk.Label(f, text="帯に収まらないときは自動で縮めます", font=FONT,
+                 fg="#666666").pack(side="left", padx=8)
+        f = self.row(box, 3, "見本")
+        self.preview = tk.Label(f, bg="#3a3a42")
+        self.preview.pack(side="left")
+
+        self.font_key = self.cfg["font"]
+        self.faces = None
+        self.labels = {}
+        self.font_box.bind("<<ComboboxSelected>>", self.choose_font)
+        self.text.trace_add("write", lambda *a: self.show_preview())
+        self.font_size.trace_add("write", lambda *a: self.show_preview())
+        result = []
+        threading.Thread(target=lambda: result.append(fonts.scan()), daemon=True).start()
+
+        def wait():
+            if not self.win.winfo_exists():
+                return
+            if not result:
+                self.win.after(100, wait)
+                return
+            self.faces = result[0]
+            self.fill_fonts()
+            self.show_preview()
+
+        wait()
+
+    def update_follow(self):
+        state = "disabled" if self.hole_size.get() == "large" else "normal"
+        for b in self.follow_buttons:
+            b.configure(state=state)
+
+    def fill_fonts(self):
+        if self.faces is None:
+            return
+        self.labels = {STANDARD: ""}
+        for key, face in self.faces.items():
+            if face.japanese or not self.japanese.get():
+                label = face.label if face.label not in self.labels else f"{face.label} ({key})"
+                self.labels[label] = key
+        self.font_box.configure(values=list(self.labels), state="readonly")
+        face = self.faces.get(self.font_key)
+        if not self.font_key:
+            self.font_box.set(STANDARD)
+        elif face:
+            self.font_box.set(face.label)
+        else:
+            self.font_box.set(f"(見つかりません) {self.font_key}")
+
+    def choose_font(self, _event=None):
+        self.font_key = self.labels.get(self.font_box.get(), self.font_key)
+        self.show_preview()
+
+    def size_value(self):
+        try:
+            value = int(self.font_size.get())
+        except ValueError:
+            return self.cfg["font_size"]
+        return min(g.FONT_SIZES[1], max(g.FONT_SIZES[0], value))
+
+    def show_preview(self):
+        if self.faces is None:
+            return
+        image = Image.new("RGB", (420, 56), (58, 58, 66))
+        ImageDraw.Draw(image).text(
+            (10, 28), self.text.get()[:g.MAX_TEXT], font=render.font(self.size_value(), self.font_key),
+            anchor="lm", fill=(255, 255, 255), stroke_width=2, stroke_fill=(20, 20, 20))
+        self.photo = ImageTk.PhotoImage(image, master=self.win)
+        self.preview.configure(image=self.photo)
 
     def pick_color(self):
         chosen = colorchooser.askcolor(self.color, parent=self.win, title="発光の色")[1]
@@ -139,6 +296,7 @@ class SettingsWindow:
 
     # ---- 操作 ----
     def press(self, e):
+        self.cv.focus_set()
         if self.sel:
             m, lo, hi = self.zone_range(self.sel)
             for end, value in (("lo", lo), ("hi", hi)):
@@ -242,7 +400,10 @@ class SettingsWindow:
         except ValueError:
             width = self.cfg["width"]
         self.cfg.update(dwell=self.dwell.get(), width=width, color=self.color, text=self.text.get(),
-                        styles=[s for s, v in self.styles.items() if v.get()])
+                        styles=[s for s, v in self.styles.items() if v.get()],
+                        strength=self.strength.get(), hole_size=self.hole_size.get(),
+                        hole_follow=self.follow.get(), font=self.font_key,
+                        font_size=self.size_value())
         cfg = self.cfg
         self.close()
         self.on_save(cfg)

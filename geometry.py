@@ -10,6 +10,9 @@ DWELLS = (0.3, 0.5, 1.0, 2.0)
 DEFAULT_TEXT = "ごみ箱"
 MAX_TEXT = 40
 MIN_LEN = 0.03
+STRENGTHS = ("weak", "mid", "strong")
+HOLE_SIZES = ("small", "mid", "large")
+FONT_SIZES = (10, 40)
 
 
 def edge_span(m, edge):
@@ -95,7 +98,9 @@ def default_zones(monitors):
 
 def default_config(monitors):
     return {"zones": default_zones(monitors), "dwell": 0.5, "width": 3,
-            "styles": list(STYLES), "color": "#ff3b30", "text": DEFAULT_TEXT}
+            "styles": list(STYLES), "color": "#ff3b30", "text": DEFAULT_TEXT,
+            "strength": "mid", "hole_size": "large", "hole_follow": False,
+            "font": "", "font_size": 20}
 
 
 def clean_config(data, monitors):
@@ -118,6 +123,16 @@ def clean_config(data, monitors):
     if isinstance(text, str):
         text = "".join(c for c in text if c.isprintable()).strip()[:MAX_TEXT]
         cfg["text"] = text or DEFAULT_TEXT
+    if data.get("strength") in STRENGTHS:
+        cfg["strength"] = data["strength"]
+    if data.get("hole_size") in HOLE_SIZES:
+        cfg["hole_size"] = data["hole_size"]
+    if isinstance(data.get("hole_follow"), bool):
+        cfg["hole_follow"] = data["hole_follow"]
+    if isinstance(data.get("font"), str):
+        cfg["font"] = data["font"][:200]      # 一覧にない名前は標準の字体で表示する
+    if isinstance(data.get("font_size"), int):
+        cfg["font_size"] = min(FONT_SIZES[1], max(FONT_SIZES[0], data["font_size"]))
     zones = data.get("zones")
     if isinstance(zones, list):
         good = []
