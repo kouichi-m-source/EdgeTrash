@@ -1,6 +1,6 @@
 """アプリのアイコン(左端の赤い帯と、下すぼまりのごみ箱)。
 
-python app_icon.py で EdgeTrash.ico を作り直せる。
+python app_icon.py で EdgeTrash.ico と docs/icon.png を作り直せる。
 """
 from PIL import Image, ImageDraw
 
@@ -29,5 +29,6 @@ def draw_icon(size):
 
 
 if __name__ == "__main__":
+    draw_icon(256).save("docs/icon.png")
     images = [draw_icon(s) for s in SIZES]
     images[-1].save("EdgeTrash.ico", sizes=[(s, s) for s in SIZES], append_images=images[:-1])

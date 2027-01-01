@@ -1,11 +1,13 @@
 # EdgeTrash
 
+<img src="docs/icon.png" alt="EdgeTrashのアイコン: 左端の赤い帯とごみ箱" width="128">
+
 画面の端へドラッグして、光りきってから放すと、ごみ箱へ移ります。
 
 ## インストール
 1. [Releases](https://github.com/kouichi-m-source/EdgeTrash/releases/latest) から `EdgeTrash-setup.exe` をダウンロードする
 2. 実行して、画面の案内どおりに進める(Pythonは不要、管理者権限も不要)
-3. 起動するとタスクトレイにアイコンが出る。初期の帯はメイン画面の左辺の下1/4
+3. 起動するとタスクトレイに上のアイコンが出る。初期の帯はメイン画面の左辺の下1/4
 
 署名をしていないため、「WindowsによってPCが保護されました」と出ることがあります。その場合は「詳細情報」→「実行」を選びます。
 
