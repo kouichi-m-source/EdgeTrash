@@ -16,6 +16,7 @@ AppMutex=Local\EdgeTrashApp
 OutputDir=..\release
 OutputBaseFilename=EdgeTrash-setup
 UninstallDisplayIcon={app}\EdgeTrash.exe
+SetupIconFile=..\EdgeTrash.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

@@ -360,14 +360,9 @@ class App:
 
 def start_tray(app):
     import pystray
-    from PIL import Image, ImageDraw
+    from app_icon import draw_icon
 
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rectangle((2, 4, 12, 60), fill=(255, 59, 48, 255))
-    d.rectangle((24, 14, 60, 20), fill=(90, 90, 90, 255))
-    d.rectangle((36, 8, 48, 14), fill=(90, 90, 90, 255))
-    d.rectangle((28, 24, 56, 58), fill=(235, 235, 235, 255), outline=(90, 90, 90, 255), width=4)
+    img = draw_icon(64)
 
     def item(label, name, **kw):
         return pystray.MenuItem(label, lambda *a: app.events.put(("command", name)), **kw)
