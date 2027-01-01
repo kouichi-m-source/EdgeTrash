@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EdgeTrash | 画面の端に運ぶと、ごみ箱へ</title>
+<meta name="description" content="ファイルを画面の端へドラッグして、光りきってから放すと、ごみ箱へ移るWindows用の常駐アプリ。">
+<link rel="icon" type="image/png" href="icon.png">
+<style>
+:root{--bg:#F8F6F2;--card:#FFFDFB;--ink:#3D3B40;--sub:#6B676D;--accent:#BC4537;--tint:#F7E6E2;--line:#ECE7E0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 "Yu Gothic UI","Hiragino Sans","Noto Sans JP",Meiryo,sans-serif}
+main{max-width:720px;margin:0 auto;padding:48px 20px 32px}
+header{text-align:center}
+header img{width:96px;height:96px}
+h1{font-size:2rem;margin:12px 0 0}
+h2{font-size:1.15rem;margin:0 0 12px}
+.lead{color:var(--sub);margin:4px 0 24px}
+.button{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:bold;padding:14px 32px;border-radius:999px}
+.button:hover{filter:brightness(1.08)}
+a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.note{color:var(--sub);font-size:.875rem;margin:8px 0 0}
+figure{margin:40px 0}
+figure img{display:block;width:100%;height:auto;border-radius:20px;border:1px solid var(--line)}
+figcaption{color:var(--sub);font-size:.8125rem;text-align:center;margin-top:8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;margin:16px 0}
+ol,ul{margin:0;padding-left:1.4em}
+li::marker{color:var(--accent)}
+.hint{background:var(--tint);border-radius:12px;padding:12px 16px;margin:16px 0 0;font-size:.9375rem}
+a{color:var(--accent)}
+footer{text-align:center;color:var(--sub);font-size:.875rem;margin-top:32px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="icon.png" alt="" width="96" height="96">
+  <h1>EdgeTrash</h1>
+  <p class="lead">画面の端に運ぶだけで、ごみ箱へ。</p>
+  <a class="button" href="https://github.com/kouichi-m-source/EdgeTrash/releases/latest/download/EdgeTrash-setup.exe">ダウンロード(Windows)</a>
+  <p class="note">無料・管理者権限は不要・Pythonも不要</p>
+</header>
+
+<figure>
+  <img src="demo.gif" width="640" height="400" alt="ファイルを画面の左下の端へドラッグすると端が赤く光り、放すとファイルが消える様子">
+  <figcaption>動きを再現したアニメーションです(実機の録画ではありません)</figcaption>
+</figure>
+
+<section>
+  <h2>インストール</h2>
+  <ol>
+    <li>上のボタンから <code>EdgeTrash-setup.exe</code> を保存する</li>
+    <li>実行して、画面の案内どおりに進める</li>
+    <li>タスクトレイにアイコンが出たら準備完了</li>
+  </ol>
+  <p class="hint">署名をしていないため「WindowsによってPCが保護されました」と出ることがあります。その場合は「詳細情報」→「実行」を選びます。</p>
+</section>
+
+<section>
+  <h2>使い方</h2>
+  <ul>
+    <li><strong>捨てる:</strong>ファイルを左下の端へドラッグし、光りきってから放す</li>
+    <li><strong>メニュー:</strong>端を右クリック。中身の確認、元に戻す、設定が開ける</li>
+    <li><strong>終了:</strong>メニューかタスクトレイの「終了」</li>
+  </ul>
+  <p class="hint">光る場所、色、待ち時間は設定で変えられます。ごみ箱はWindows標準のものを使います。</p>
+</section>
+
+<section>
+  <h2>アンインストール</h2>
+  <p>EdgeTrashを終了してから、Windowsの「インストールされているアプリ」で削除します。設定は <code>%APPDATA%\EdgeTrash</code> に残ります。</p>
+</section>
+
+<footer>
+  <a href="https://github.com/kouichi-m-source/EdgeTrash">GitHub</a> ・
+  <a href="https://github.com/kouichi-m-source/EdgeTrash/blob/main/LICENSE">MIT License</a> ・
+  <a href="https://github.com/kouichi-m-source/EdgeTrash/blob/main/THIRD_PARTY_NOTICES.md">同梱ライブラリ</a>
+</footer>
+</main>
+</body>
+</html>

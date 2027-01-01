@@ -4,6 +4,8 @@
 
 画面の端へドラッグして、光りきってから放すと、ごみ箱へ移ります。
 
+配布ページ: https://kouichi-m-source.github.io/EdgeTrash/
+
 ## インストール
 1. [Releases](https://github.com/kouichi-m-source/EdgeTrash/releases/latest) から `EdgeTrash-setup.exe` をダウンロードする
 2. 実行して、画面の案内どおりに進める(Pythonは不要、管理者権限も不要)
@@ -53,3 +55,6 @@ Windowsの設定の「インストールされているアプリ」から削除�
 
 ## うまく動かないとき
 `%APPDATA%\EdgeTrash\error.log` に記録が残ります。
+
+## ライセンス
+[MIT License](LICENSE)。同梱しているライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を見てください。
