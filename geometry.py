@@ -100,7 +100,8 @@ def default_config(monitors):
     return {"zones": default_zones(monitors), "dwell": 0.5, "width": 3,
             "styles": list(STYLES), "color": "#ff3b30", "text": DEFAULT_TEXT,
             "strength": "mid", "hole_size": "large", "hole_follow": False,
-            "font": "", "font_size": 20}
+            "font": "", "font_size": 20,
+            "glow_follow": True, "text_color": "#ffffff", "outline": True}
 
 
 def clean_config(data, monitors):
@@ -115,10 +116,14 @@ def clean_config(data, monitors):
     styles = data.get("styles")
     if isinstance(styles, list):
         cfg["styles"] = [s for s in STYLES if s in styles] or ["glow"]
-    color = data.get("color")
-    if (isinstance(color, str) and len(color) == 7 and color[0] == "#"
-            and all(c in "0123456789abcdefABCDEF" for c in color[1:])):
-        cfg["color"] = color
+    for key in ("color", "text_color"):
+        color = data.get(key)
+        if (isinstance(color, str) and len(color) == 7 and color[0] == "#"
+                and all(c in "0123456789abcdefABCDEF" for c in color[1:])):
+            cfg[key] = color
+    for key in ("glow_follow", "outline"):
+        if isinstance(data.get(key), bool):
+            cfg[key] = data[key]
     text = data.get("text")
     if isinstance(text, str):
         text = "".join(c for c in text if c.isprintable()).strip()[:MAX_TEXT]

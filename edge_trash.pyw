@@ -32,7 +32,8 @@ class Band:
         self.vrect = g.rect_on_edge(m, self.edge, lo, hi, render.DEPTH)
         self.renderer = render.Renderer(
             self.edge, hi - lo, cfg["styles"], cfg["color"], cfg["text"], cfg["strength"],
-            cfg["hole_size"], cfg["hole_follow"], cfg["font"], cfg["font_size"])
+            cfg["hole_size"], cfg["hole_follow"], cfg["font"], cfg["font_size"],
+            cfg["glow_follow"], cfg["text_color"], cfg["outline"])
         self.background = None
         self.hit = self.layer = None
         self.hit_shown = self.visual_shown = False
@@ -74,6 +75,8 @@ class Band:
         step = int(progress * STEPS)
         axis = 1 if self.edge in ("left", "right") else 0
         pos = max(0, min(self.length, cursor[axis] - self.vrect[axis])) // 4 * 4
+        if not (self.renderer.follow or self.renderer.glow_follow):
+            pos = 0                              # 追従しないなら描き直さない
         if (step, pos) != self.drawn:
             self.drawn = (step, pos)
             image = self.renderer.frame(step / STEPS, self.background, pos)

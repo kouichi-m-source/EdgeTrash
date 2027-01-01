@@ -14,6 +14,10 @@ CW, CH, PAD = 660, 380, 36
 FONT = ("Yu Gothic UI", 10)
 HEAD = ("Yu Gothic UI", 10, "bold")
 STANDARD = "標準(游ゴシック)"
+TAB_ON = {"bg": "#5a5a5a", "fg": "#ffffff", "activebackground": "#5a5a5a",
+          "activeforeground": "#ffffff"}
+TAB_OFF = {"bg": "#d4d4d4", "fg": "#1a1a1a", "activebackground": "#c4c4c4",
+           "activeforeground": "#1a1a1a"}
 USAGE = """■ 捨て方
 ファイルを帯へドラッグし、光りきってから放すと、ごみ箱へ移ります。
 光りきる前に放すと、何も起きません。
@@ -64,18 +68,38 @@ class SettingsWindow:
         tk.Button(buttons, text="キャンセル", width=10, font=FONT,
                   command=self.close).pack(side="right", padx=6)
 
-        tabs = self.tabs = ttk.Notebook(win)
-        tabs.pack(padx=10, pady=(10, 0), fill="both", expand=True)
-        pages = [tk.Frame(tabs, padx=10, pady=8) for _ in range(3)]
-        for page, title in zip(pages, ("帯と動き", "見た目", "使用方法")):
-            tabs.add(page, text=f"  {title}  ")
+        bar = tk.Frame(win)
+        bar.pack(fill="x", padx=10, pady=(10, 0))
+        tk.Frame(win, height=4, bg=TAB_ON["bg"]).pack(fill="x", padx=10)
+        body = tk.Frame(win)
+        body.pack(padx=10, fill="both", expand=True)
+        body.columnconfigure(0, weight=1)
+        pages = [tk.Frame(body, padx=10, pady=8) for _ in range(3)]
+        self.pages, self.tab_buttons = pages, []
+        for i, (page, title) in enumerate(zip(pages, ("帯と動き", "見た目", "使用方法"))):
+            page.grid(row=0, column=0, sticky="nsew")      # 同じ場所に重ねて切り替える
+            button = tk.Button(bar, text=title, font=("Yu Gothic UI", 12, "bold"), pady=10,
+                               relief="flat", bd=0, command=lambda n=i: self.select_tab(n))
+            button.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0))
+            bar.columnconfigure(i, weight=1, uniform="tab")
+            self.tab_buttons.append(button)
         self.build_band_page(pages[0])
         self.build_look_page(pages[1])
         tk.Label(pages[2], text=USAGE, font=FONT, justify="left", anchor="nw").pack(anchor="nw")
 
+        self.select_tab(0)
         self.draw()
         win.lift()
         win.focus_force()
+
+    def select_tab(self, index):
+        for i, (page, button) in enumerate(zip(self.pages, self.tab_buttons)):
+            button.configure(**(TAB_ON if i == index else TAB_OFF))
+            if i == index:
+                page.grid()
+                page.tkraise()
+            else:
+                page.grid_remove()
 
     def build_band_page(self, page):
         tk.Label(page, font=FONT, justify="left", text=(
@@ -128,13 +152,9 @@ class SettingsWindow:
 
     def build_look_page(self, page):
         win = self.win
-        box = self.group(page, "表示(重ねて選べる)")
-        names = {"glow": "発光", "hole": "穴", "text": "文字"}
         self.styles = {s: tk.BooleanVar(win, s in self.cfg["styles"]) for s in g.STYLES}
-        for s in g.STYLES:
-            tk.Checkbutton(box, text=names[s], variable=self.styles[s], font=FONT).pack(side="left")
-
-        box = self.group(page, "発光")
+        self.boxes = {}
+        box = self.section(page, "glow", "発光")
         self.color = self.cfg["color"]
         f = self.row(box, 0, "色")
         self.swatch = tk.Button(f, width=6, bg=self.color, activebackground=self.color,
@@ -143,8 +163,11 @@ class SettingsWindow:
         self.strength = tk.StringVar(win, self.cfg["strength"])
         self.radios(self.row(box, 1, "強さ"), self.strength,
                     zip(g.STRENGTHS, ("弱", "中", "強")))
+        self.glow_follow = tk.BooleanVar(win, self.cfg["glow_follow"])
+        tk.Checkbutton(self.row(box, 2, "位置"), text="マウスに追従(マウスの周りを明るくする)",
+                       variable=self.glow_follow, font=FONT).pack(side="left")
 
-        box = self.group(page, "穴")
+        box = self.section(page, "hole", "穴")
         self.hole_size = tk.StringVar(win, self.cfg["hole_size"])
         for b in self.radios(self.row(box, 0, "大きさ"), self.hole_size,
                              zip(g.HOLE_SIZES, ("小(半円)", "中", "大(帯の全長)"))):
@@ -152,9 +175,8 @@ class SettingsWindow:
         self.follow = tk.BooleanVar(win, self.cfg["hole_follow"])
         self.follow_buttons = self.radios(self.row(box, 1, "位置"), self.follow,
                                           ((False, "中央に固定"), (True, "マウスに追従")))
-        self.update_follow()
 
-        box = self.group(page, "文字")
+        box = self.section(page, "text", "文字")
         self.text = tk.StringVar(win, self.cfg["text"])
         f = self.row(box, 0, "内容")
         tk.Entry(f, textvariable=self.text, width=34, font=FONT).pack(side="left")
@@ -172,7 +194,15 @@ class SettingsWindow:
                    width=4, font=FONT).pack(side="left")
         tk.Label(f, text="帯に収まらないときは自動で縮めます", font=FONT,
                  fg="#666666").pack(side="left", padx=8)
-        f = self.row(box, 3, "見本")
+        f = self.row(box, 3, "色")
+        self.text_color = self.cfg["text_color"]
+        self.text_swatch = tk.Button(f, width=6, bg=self.text_color,
+                                     activebackground=self.text_color, command=self.pick_text_color)
+        self.text_swatch.pack(side="left")
+        self.outline = tk.BooleanVar(win, self.cfg["outline"])
+        tk.Checkbutton(f, text="縁取りあり", variable=self.outline, font=FONT,
+                       command=self.show_preview).pack(side="left", padx=12)
+        f = self.row(box, 4, "見本")
         self.preview = tk.Label(f, bg="#3a3a42")
         self.preview.pack(side="left")
 
@@ -182,6 +212,7 @@ class SettingsWindow:
         self.font_box.bind("<<ComboboxSelected>>", self.choose_font)
         self.text.trace_add("write", lambda *a: self.show_preview())
         self.font_size.trace_add("write", lambda *a: self.show_preview())
+        self.update_states()
         result = []
         threading.Thread(target=lambda: result.append(fonts.scan()), daemon=True).start()
 
@@ -197,10 +228,42 @@ class SettingsWindow:
 
         wait()
 
+    def section(self, page, style, title):
+        """タイトルの左にチェックボックスがある枠。"""
+        box = tk.LabelFrame(page, padx=10, pady=4)
+        check = tk.Checkbutton(page, text=title, variable=self.styles[style], font=HEAD,
+                               command=self.update_states)
+        box.configure(labelwidget=check)
+        box.pack(fill="x", pady=(0, 8))
+        check.lift()
+        self.boxes[style] = box
+        return box
+
+    def update_states(self):
+        """チェックを外した枠の中は操作できなくする。"""
+        def apply(widget, state):
+            for child in widget.winfo_children():
+                if "state" in child.keys():
+                    child.configure(state=state)
+                apply(child, state)
+
+        for style, box in self.boxes.items():
+            apply(box, "normal" if self.styles[style].get() else "disabled")
+        if self.styles["text"].get():
+            self.font_box.configure(state="readonly" if self.faces else "disabled")
+        self.update_follow()
+
     def update_follow(self):
-        state = "disabled" if self.hole_size.get() == "large" else "normal"
+        off = self.hole_size.get() == "large" or not self.styles["hole"].get()
         for b in self.follow_buttons:
-            b.configure(state=state)
+            b.configure(state="disabled" if off else "normal")
+
+    def pick_text_color(self):
+        chosen = colorchooser.askcolor(self.text_color, parent=self.win, title="文字の色")[1]
+        if chosen:
+            self.text_color = chosen
+            self.text_swatch.configure(bg=chosen, activebackground=chosen)
+            self.show_preview()
 
     def fill_fonts(self):
         if self.faces is None:
@@ -210,7 +273,8 @@ class SettingsWindow:
             if face.japanese or not self.japanese.get():
                 label = face.label if face.label not in self.labels else f"{face.label} ({key})"
                 self.labels[label] = key
-        self.font_box.configure(values=list(self.labels), state="readonly")
+        self.font_box.configure(values=list(self.labels),
+                                state="readonly" if self.styles["text"].get() else "disabled")
         face = self.faces.get(self.font_key)
         if not self.font_key:
             self.font_box.set(STANDARD)
@@ -236,7 +300,7 @@ class SettingsWindow:
         image = Image.new("RGB", (420, 56), (58, 58, 66))
         ImageDraw.Draw(image).text(
             (10, 28), self.text.get()[:g.MAX_TEXT], font=render.font(self.size_value(), self.font_key),
-            anchor="lm", fill=(255, 255, 255), stroke_width=2, stroke_fill=(20, 20, 20))
+            anchor="lm", **render.text_paint(self.text_color, self.outline.get()))
         self.photo = ImageTk.PhotoImage(image, master=self.win)
         self.preview.configure(image=self.photo)
 
@@ -403,7 +467,8 @@ class SettingsWindow:
                         styles=[s for s, v in self.styles.items() if v.get()],
                         strength=self.strength.get(), hole_size=self.hole_size.get(),
                         hole_follow=self.follow.get(), font=self.font_key,
-                        font_size=self.size_value())
+                        font_size=self.size_value(), glow_follow=self.glow_follow.get(),
+                        text_color=self.text_color, outline=self.outline.get())
         cfg = self.cfg
         self.close()
         self.on_save(cfg)

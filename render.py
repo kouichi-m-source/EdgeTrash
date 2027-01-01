@@ -14,7 +14,7 @@ CELL = 6             # 背景を曲げるときの網目(px)
 EINSTEIN = 0.62      # 背景がいちばん強く曲がる位置(穴の大きさに対する割合)
 _T = Image.Transpose
 GLOW_LEVEL = {"weak": 0.6, "mid": 1.0, "strong": 1.4}
-BOOST = 60           # マウスの前後で光を強める距離(px)
+BOOST = 80           # マウスの前後で光を強める距離(px)
 ROTATED = "ー〜～-−—–…‥()（）「」『』[]［］【】〈〉《》<>＜＞=＝:："
 FONTS = [os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", n)
          for n in ("YuGothB.ttc", "meiryob.ttc", "msgothic.ttc")]
@@ -68,6 +68,13 @@ def hole_size(size, length):
     return DEPTH, length
 
 
+def text_paint(color, outline):
+    """文字の描き方。縁の色は、暗い文字なら白、明るい文字なら黒にする。"""
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    edge = (245, 245, 245, 220) if 0.299 * r + 0.587 * g + 0.114 * b < 110 else (20, 20, 20, 200)
+    return {"fill": (r, g, b, 255), "stroke_width": 2 if outline else 0, "stroke_fill": edge}
+
+
 def _fade(img, amount):
     if amount < 1:
         img.putalpha(img.getchannel("A").point([int(v * amount) for v in range(256)]))
@@ -78,15 +85,18 @@ class Renderer:
     """帯1本分。大きさで決まる画像は最初に一度だけ作る。"""
 
     def __init__(self, edge, length, styles, color, text, strength="mid",
-                 size="large", follow=False, font_name="", font_size=20):
+                 size="large", follow=False, font_name="", font_size=20,
+                 glow_follow=True, text_color="#ffffff", outline=True):
         self.edge, self.length, self.styles, self.text = edge, length, styles, text
         self.rgb = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
         self.level = GLOW_LEVEL[strength]
         self.follow = follow and size != "large"
         self.depth, self.span = hole_size(size, length)
         self.font_name, self.font_size = font_name, font_size
+        self.glow_follow = glow_follow and "glow" in styles
+        self.paint = text_paint(text_color, outline)
         self.glow = self._glow() if "glow" in styles else None
-        self.boost = self._boost() if self.glow else None
+        self.boost = self._boost() if self.glow_follow else None
         self.shade, self.mask = self._hole_parts() if "hole" in styles else (None, None)
         self.text_layer = None
 
@@ -110,7 +120,7 @@ class Renderer:
         """マウスの位置に重ねる、少し明るい光の濃さ(中央が最も濃い)。"""
         mask = Image.new("L", (1, BOOST * 2 + 1))
         for y in range(BOOST * 2 + 1):
-            mask.putpixel((0, y), int(255 * 0.8 * smooth(1 - abs(y - BOOST) / BOOST)))
+            mask.putpixel((0, y), int(255 * smooth(1 - abs(y - BOOST) / BOOST)))
         return mask.resize((DEPTH, BOOST * 2 + 1))
 
     def _add_boost(self, out, pos, amount):
@@ -119,10 +129,12 @@ class Renderer:
         if bottom <= top:
             return
         part = self.glow.crop((0, top, DEPTH, bottom))
-        light = Image.blend(part.convert("RGB"), Image.new("RGB", part.size, (255, 255, 255)), 0.25)
+        light = Image.blend(part.convert("RGB"), Image.new("RGB", part.size, (255, 255, 255)), 0.45)
         start = top - (int(pos) - BOOST)
         mask = self.boost.crop((0, start, DEPTH, start + bottom - top))
-        alpha = ImageChops.multiply(part.getchannel("A"), mask)
+        # 光の届く範囲は変えず、その中を濃くする
+        strong = part.getchannel("A").point([min(255, int(v * 1.8)) for v in range(256)])
+        alpha = ImageChops.multiply(strong, mask)
         light = light.convert("RGBA")
         light.putalpha(alpha)
         out.alpha_composite(_fade(light, amount), (0, top))
@@ -217,9 +229,7 @@ class Renderer:
             x, y = (across, along) if vertical else (along, across)
             box = size * 2
             tile = Image.new("RGBA", (box, box), (0, 0, 0, 0))
-            ImageDraw.Draw(tile).text((size, size), ch, font=f, anchor="mm",
-                                      fill=(255, 255, 255, 255), stroke_width=2,
-                                      stroke_fill=(20, 20, 20, 200))
+            ImageDraw.Draw(tile).text((size, size), ch, font=f, anchor="mm", **self.paint)
             if vertical and ch in ROTATED:
                 tile = tile.rotate(-90)
             elif vertical and ch in "、。，．":
@@ -236,7 +246,7 @@ class Renderer:
         if self.glow is not None:
             amount = eased * (0.8 if self.shade else 1.0)
             out.alpha_composite(_fade(self.glow.copy(), amount))
-            if pos is not None:
+            if pos is not None and self.glow_follow:
                 self._add_boost(out, pos, amount)
         out = to_screen(out, self.edge)
         if "text" in self.styles:
